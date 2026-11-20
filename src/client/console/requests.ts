@@ -21,6 +21,8 @@ import {
   NextGroupId,
   NextStationId,
   PaginatedVariables,
+  PythonCompletion,
+  PythonRunResult,
   RevertChanges,
   RevertPreview,
   RevertWarning,
@@ -716,6 +718,39 @@ export const updateVariable = (
     )
     return data
   })
+
+// Runs code - saved or not - on py-scripts' Sandbox of the group's server,
+// the one its Pycron will run the script on. Errors (no server, Sandbox
+// unreachable, timeout) are toasted and come back as null.
+export const runGroupPython = (
+  groupId: number | string,
+  code: string,
+): Promise<PythonRunResult | null> =>
+  withErrorHandling(async () => {
+    const { data } = await consoleClient.post<PythonRunResult>(
+      `/groups/${groupId}/python/run`,
+      { code },
+    )
+    return data
+  })
+
+// Jedi completions at line (1-based) / column (0-based), from the same
+// Sandbox. Silent on failure: it runs as the user types.
+export const completeGroupPython = async (
+  groupId: number | string,
+  code: string,
+  line: number,
+  column: number,
+): Promise<PythonCompletion[]> => {
+  try {
+    const { data } = await consoleClient.post<{
+      suggestions: PythonCompletion[]
+    }>(`/groups/${groupId}/python/complete`, { code, line, column })
+    return data.suggestions ?? []
+  } catch {
+    return []
+  }
+}
 
 export const deleteVariable = (id: number | string): Promise<void | null> =>
   withErrorHandling(async () => {

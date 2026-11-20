@@ -63,6 +63,7 @@ const FIELD_LABELS: Record<ChangeEntityType, Record<string, string>> = {
     presentations: 'Presentazioni',
     note: 'Note',
     writeAuthorizationLevel: 'Livello scrittura',
+    script: 'Script',
     'history.enabled': 'History',
     'history.triggerType': 'History Trigger',
     'history.aggregationPolicy': 'Aggregazione',
@@ -103,6 +104,20 @@ export interface ChangeNames {
   stationName: (id: number) => string
 }
 
+// A script shown as its size and a short fingerprint of its text, so a
+// change that keeps the line count still reads as a change.
+const scriptSummary = (script: string) => {
+  const lines = script.split('\n').filter((l, i, all) => l || i < all.length - 1)
+  // FNV-1a, 32 bit.
+  let hash = 0x811c9dc5
+  for (let i = 0; i < script.length; i++) {
+    hash ^= script.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  const count = lines.length === 1 ? '1 riga' : `${lines.length} righe`
+  return `${count} · #${hash.toString(16).padStart(8, '0').slice(0, 6)}`
+}
+
 // A snapshot value as the user would read it.
 export const formatChangeValue = (
   entityType: ChangeEntityType,
@@ -116,6 +131,8 @@ export const formatChangeValue = (
     return names.groupName(value as number)
   if (entityType === 'group' && field === 'stationId')
     return names.stationName(value as number)
+  if (entityType === 'variable' && field === 'script')
+    return scriptSummary(String(value))
   if (field === 'photo.sha256')
     return `impostata (${String(value).slice(0, 8)})`
   if (Array.isArray(value)) {
@@ -170,6 +187,7 @@ const KIND_LABELS: Record<string, string> = {
   station_import: 'Importazione stazione',
   station_revert: 'Ripristino versione',
   station_discard: 'Modifiche scartate',
+  script_import: 'Importazione script',
 }
 
 export const changeKindLabel = (kind: string) => KIND_LABELS[kind] ?? kind

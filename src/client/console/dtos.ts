@@ -269,11 +269,36 @@ export interface Variable {
   presentations: VariablePresentation[]
   note: string | null
   writeAuthorizationLevel: number | null
+  // Source of a python-driver variable's main(), as plain text.
+  script: string | null
   // Sent back on an update, which is refused (409) if someone saved the
   // variable since.
   version: number
   createdAt: string
   updatedAt: string
+}
+
+// What py-scripts' Sandbox answers for a script run from the editor, on
+// the server of the variable's group (see runGroupPython).
+export interface PythonRunResult {
+  stdout: string
+  stderr: string
+  // main()'s return value, when it returned (hasResult).
+  result: unknown
+  hasResult: boolean
+  exitCode: number | null
+  timedOut: boolean
+  // Output past the Sandbox's limit was dropped.
+  truncated: boolean
+  durationMs: number
+}
+
+export interface PythonCompletion {
+  label: string
+  insertText: string
+  // Jedi's type: module, class, function, instance, keyword, statement,
+  // param, path, property.
+  kind: string
 }
 
 export interface PaginatedVariables {
@@ -314,6 +339,7 @@ export interface CreateVariableRequest {
   presentations?: VariablePresentation[]
   note?: string | null
   writeAuthorizationLevel?: number | null
+  script?: string | null
   history?: VariableHistoryInput | null
   memoryMap?: VariableMemoryMapInput | null
   image?: VariableImageInput | null

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Info } from 'lucide-react'
+import { Code2, Info } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   FilledButton,
+  OutlinedButton,
   TextButton,
   useConfirm,
 } from '@/components'
@@ -52,6 +53,9 @@ import {
   type VariableForm,
   type VariableKind,
 } from './variableForm'
+
+// Monaco is large: loaded only when a script is first opened.
+const ScriptEditorDialog = lazy(() => import('./ScriptEditorDialog'))
 
 const KIND_LABELS: Record<VariableKind, string> = {
   modbus: 'Modbus',
@@ -215,6 +219,7 @@ export const VariableEditDialog: React.FC<VariableEditDialogProps> = ({
               setForm={setForm}
               errors={errors}
               variableId={initial.variableId}
+              variableName={initial.name}
               groupOptions={groupOptions}
               group={groupsById.get(form.groupId)}
             />
@@ -253,6 +258,7 @@ interface VariableFormBodyProps {
   setForm: React.Dispatch<React.SetStateAction<VariableForm | null>>
   errors: Partial<Record<keyof VariableForm, string>>
   variableId: number
+  variableName: string | null
   groupOptions: { value: string; label: string }[]
   // The group picked in the form: its protocol tells a camera apart, and
   // the Modbus test reads from its device.
@@ -264,6 +270,7 @@ const VariableFormBody: React.FC<VariableFormBodyProps> = ({
   setForm,
   errors,
   variableId,
+  variableName,
   groupOptions,
   group,
 }) => {
@@ -352,10 +359,12 @@ const VariableFormBody: React.FC<VariableFormBodyProps> = ({
       </Section>
 
       {kind === 'python' && (
-        <Note>
-          Lo script è gestito dalla console degli script Python: qui si
-          modificano solo i dati di visualizzazione.
-        </Note>
+        <ScriptSection
+          script={form.script}
+          group={group}
+          title={`${variableName || 'Senza nome'} · ID ${variableId}`}
+          onChange={(v) => set('script', v)}
+        />
       )}
 
       {modbus && (
@@ -536,3 +545,72 @@ const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <p>{children}</p>
   </div>
 )
+
+interface ScriptSectionProps {
+  script: string
+  group: Group | undefined
+  title: string
+  onChange: (script: string) => void
+}
+
+// How many lines of the script the section previews.
+const PREVIEW_LINES = 8
+
+// A python variable's script: a short preview, and the full-screen editor
+// to change and try it. Changes come back into the form and are saved with
+// the rest of the variable.
+const ScriptSection: React.FC<ScriptSectionProps> = ({
+  script,
+  group,
+  title,
+  onChange,
+}) => {
+  const [editing, setEditing] = useState(false)
+  const lines = script ? script.replace(/\n$/, '').split('\n') : []
+
+  return (
+    <Section
+      title="Script"
+      description="Pycron esegue main() sul server del gruppo; il valore restituito è il valore della variabile."
+      action={
+        <OutlinedButton
+          type="button"
+          className="h-8 px-3 flex items-center gap-1.5 whitespace-nowrap"
+          onClick={() => setEditing(true)}
+        >
+          <Code2 size={14} />
+          {script ? 'Modifica script' : 'Scrivi script'}
+        </OutlinedButton>
+      }
+    >
+      {lines.length === 0 ? (
+        <Note>
+          Nessuno script: finché manca, Pycron non esegue la variabile.
+        </Note>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <pre className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs font-mono text-foreground overflow-x-auto">
+            {lines.slice(0, PREVIEW_LINES).join('\n')}
+            {lines.length > PREVIEW_LINES && '\n…'}
+          </pre>
+          <p className="text-xs text-muted-foreground">
+            {lines.length === 1 ? '1 riga' : `${lines.length} righe`}
+          </p>
+        </div>
+      )}
+
+      {editing && (
+        <Suspense fallback={null}>
+          <ScriptEditorDialog
+            open={editing}
+            value={script}
+            group={group}
+            title={title}
+            onApply={onChange}
+            onClose={() => setEditing(false)}
+          />
+        </Suspense>
+      )}
+    </Section>
+  )
+}

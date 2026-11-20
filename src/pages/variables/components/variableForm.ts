@@ -104,6 +104,9 @@ export const toForm = (v: Variable) => ({
   imgAuthPassword: v.image?.auth?.password ?? '',
 
   presentations: v.presentations ?? [],
+
+  // Kept exactly as typed: whitespace is part of the code.
+  script: v.script ?? '',
 })
 
 export type VariableForm = ReturnType<typeof toForm>
@@ -155,6 +158,7 @@ export const FIELD_LABELS: Record<keyof VariableForm, string> = {
   imgAuthUser: 'Utente',
   imgAuthPassword: 'Password',
   presentations: 'Presentazioni',
+  script: 'Script',
 }
 
 // Fields typed as numbers, and whether they must be whole.
@@ -241,6 +245,8 @@ export const toRequest = (
   if (has('k')) req.k = number(c.k)
   if (has('presentations'))
     req.presentations = c.presentations as VariablePresentation[]
+  // Only blank means "no script"; anything else is sent untouched.
+  if (has('script')) req.script = c.script.trim() ? c.script : null
 
   if (has('histEnabled')) history.enabled = c.histEnabled
   if (has('histTriggerType')) history.triggerType = text(c.histTriggerType)
