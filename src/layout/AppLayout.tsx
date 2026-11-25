@@ -5,9 +5,12 @@ import { AppSidebar } from './AppSidebar'
 import { AppHeader } from './AppHeader'
 import { StreamController } from './StreamController'
 import { UpdateController } from './UpdateController'
+import { useSidebarStore } from '@/store'
+import { cn } from '@/lib/utils'
 
 export const AppLayout: React.FC = () => {
   const scrollRef = useRef<HTMLElement>(null)
+  const sidebarCollapsed = useSidebarStore((s) => s.collapsed)
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -16,7 +19,14 @@ export const AppLayout: React.FC = () => {
 
       <AppSidebar />
 
-      <div className="ml-70 flex flex-col flex-1 overflow-hidden transition-all duration-300">
+      <div
+        className={cn(
+          'flex flex-col flex-1 overflow-hidden transition-[margin] duration-300',
+          sidebarCollapsed
+            ? 'ml-(--sidebar-width-collapsed)'
+            : 'ml-(--sidebar-width)',
+        )}
+      >
         <AppHeader scrollContainer={scrollRef} />
 
         <main

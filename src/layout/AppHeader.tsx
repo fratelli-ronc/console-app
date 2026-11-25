@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronRight, PanelLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useSidebarStore } from '@/store'
 
 const ROUTE_LABELS: Record<string, string> = {
   activity: 'Attività',
@@ -79,6 +80,8 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({ scrollContainer }) => {
   const location = useLocation()
   const navigate = useNavigate()
+  const sidebarCollapsed = useSidebarStore((s) => s.collapsed)
+  const toggleSidebar = useSidebarStore((s) => s.toggleCollapsed)
 
   const [scrolled, setScrolled] = useState(false)
 
@@ -106,6 +109,15 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ scrollContainer }) => {
         scrolled ? 'border-border shadow-md' : 'border-transparent',
       )}
     >
+      <button
+        onClick={toggleSidebar}
+        title={sidebarCollapsed ? 'Espandi menu (⌘B)' : 'Comprimi menu (⌘B)'}
+        aria-label={sidebarCollapsed ? 'Espandi menu' : 'Comprimi menu'}
+        className="shrink-0 flex items-center justify-center h-8 w-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+      >
+        <PanelLeft size={18} />
+      </button>
+
       {parentHref !== null && (
         <button
           onClick={() => navigate(parentHref)}
