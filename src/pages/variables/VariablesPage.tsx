@@ -792,12 +792,108 @@ export const VariablesPage: React.FC = () => {
     <div className="h-full flex flex-col gap-6">
       <PageHeader
         title="Variabili"
-        subtitle="Gestisci le variabili dei gruppi."
         newLabel="Aggiungi variabile"
         newDisabled={!groupId}
         newDisabledReason="Seleziona un gruppo per aggiungere una variabile."
         onNewClick={addVariableRow}
-      />
+        trailing={
+          selectedKeys.size > 0 ? (
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-muted-foreground">
+                {selectedKeys.size}{' '}
+                {selectedKeys.size === 1 ? 'selezionata' : 'selezionate'}
+              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <OutlinedButton
+                    type="button"
+                    className="inline-flex items-center gap-2"
+                  >
+                    Azioni
+                    <ChevronDown size={14} />
+                  </OutlinedButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={openTransfer}>
+                    <ArrowRightLeft size={14} />
+                    Sposta in gruppo
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={openBulkClone}>
+                    <Copy size={14} />
+                    Clona
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={openBulkDelete}
+                  >
+                    <Trash2 size={14} />
+                    Elimina
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : undefined
+        }
+      >
+        <SearchableSelect
+          className="w-48"
+          value={stationId}
+          onValueChange={handleStationChange}
+          placeholder="Seleziona stazione"
+          searchPlaceholder="Cerca stazione…"
+          emptyMessage="Nessuna stazione trovata."
+          options={stationOptions}
+        />
+
+        <SearchableSelect
+          className="w-48"
+          value={groupId}
+          onValueChange={handleGroupChange}
+          placeholder="Tutti i gruppi"
+          searchPlaceholder="Cerca gruppo…"
+          emptyMessage="Nessun gruppo trovato."
+          options={groupOptions}
+        />
+
+        {/* basis-full puts search / class / tag on their own line. */}
+        <div className="basis-full flex flex-wrap items-center gap-3">
+          <Search
+            className="w-56 flex-none"
+            value={search}
+            onChange={setSearch}
+          />
+
+          <Select
+            value={classType ?? ALL_CLASSES}
+            onValueChange={(v) => {
+              setClassType(v === ALL_CLASSES ? null : v)
+              setTag('')
+            }}
+          >
+            <SelectTrigger className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CLASSES}>Tutte le classi</SelectItem>
+              {VARIABLE_CLASS_TYPE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <SearchableSelect
+            className="w-48"
+            value={tag}
+            onValueChange={setTag}
+            placeholder="Tutti i tag"
+            searchPlaceholder="Cerca tag…"
+            emptyMessage="Nessun tag."
+            options={tagOptions}
+          />
+        </div>
+      </PageHeader>
 
       <EditTablePanel<VariableRow>
         ref={panelRef}
@@ -815,102 +911,6 @@ export const VariablesPage: React.FC = () => {
           hasScope
             ? 'Nessuna variabile trovata.'
             : 'Seleziona una stazione per visualizzare le variabili.'
-        }
-        filters={
-          <div className="flex flex-1 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <SearchableSelect
-                className="w-48"
-                value={stationId}
-                onValueChange={handleStationChange}
-                placeholder="Seleziona stazione"
-                searchPlaceholder="Cerca stazione…"
-                emptyMessage="Nessuna stazione trovata."
-                options={stationOptions}
-              />
-
-              <SearchableSelect
-                className="w-48"
-                value={groupId}
-                onValueChange={handleGroupChange}
-                placeholder="Tutti i gruppi"
-                searchPlaceholder="Cerca gruppo…"
-                emptyMessage="Nessun gruppo trovato."
-                options={groupOptions}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Search value={search} onChange={setSearch} />
-
-              <Select
-                value={classType ?? ALL_CLASSES}
-                onValueChange={(v) => {
-                  setClassType(v === ALL_CLASSES ? null : v)
-                  setTag('')
-                }}
-              >
-                <SelectTrigger className="w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_CLASSES}>Tutte le classi</SelectItem>
-                  {VARIABLE_CLASS_TYPE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <SearchableSelect
-                className="w-48"
-                value={tag}
-                onValueChange={setTag}
-                placeholder="Tutti i tag"
-                searchPlaceholder="Cerca tag…"
-                emptyMessage="Nessun tag."
-                options={tagOptions}
-              />
-
-              {selectedKeys.size > 0 && (
-                <div className="flex items-center gap-3 ml-auto">
-                  <span className="text-sm text-muted-foreground">
-                    {selectedKeys.size}{' '}
-                    {selectedKeys.size === 1 ? 'selezionata' : 'selezionate'}
-                  </span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <OutlinedButton
-                        type="button"
-                        className="inline-flex items-center gap-2"
-                      >
-                        Azioni
-                        <ChevronDown size={14} />
-                      </OutlinedButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={openTransfer}>
-                        <ArrowRightLeft size={14} />
-                        Sposta in gruppo
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={openBulkClone}>
-                        <Copy size={14} />
-                        Clona
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={openBulkDelete}
-                      >
-                        <Trash2 size={14} />
-                        Elimina
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              )}
-            </div>
-          </div>
         }
       />
 

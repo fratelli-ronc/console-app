@@ -1,13 +1,19 @@
 import { Search as SearchIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 interface SearchProps {
   value: string
   onChange: (value: string) => void
+  className?: string
 }
 
-export const Search: React.FC<SearchProps> = ({ value, onChange }) => {
+export const Search: React.FC<SearchProps> = ({
+  value,
+  onChange,
+  className,
+}) => {
   return (
-    <div className="relative flex-1 max-w-72">
+    <div className={cn('relative flex-1 max-w-72', className)}>
       <SearchIcon
         size={15}
         className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"

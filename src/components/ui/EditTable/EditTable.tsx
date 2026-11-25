@@ -119,6 +119,9 @@ interface EditTableProps<
   // null for no custom items; with no items and no delete entry the row
   // keeps the native menu.
   rowContextMenu?: (row: T) => React.ReactNode
+  // Floats over the bottom of the scroll area (above the footer). The body
+  // gets extra bottom space while it's shown so the last rows stay reachable.
+  overlay?: React.ReactNode
 }
 
 function isColEditable(col: EditTableColumn<any>): boolean {
@@ -175,8 +178,7 @@ const cellBg = {
     'bg-[color-mix(in_srgb,var(--color-yellow-500)_10%,var(--color-card))]',
   conflicted:
     'bg-[color-mix(in_srgb,var(--color-destructive)_15%,var(--color-card))]',
-  selected:
-    'bg-[color-mix(in_srgb,var(--color-primary)_5%,var(--color-card))]',
+  selected: 'bg-[color-mix(in_srgb,var(--color-primary)_5%,var(--color-card))]',
   hover:
     'hover:bg-[color-mix(in_srgb,var(--color-muted)_30%,var(--color-card))]',
   dropTarget:
@@ -518,6 +520,7 @@ function EditTableInner<
     emptyMessage = 'Nessun elemento.',
     columnOrderKey,
     rowContextMenu,
+    overlay,
   }: EditTableProps<T>,
   ref: React.ForwardedRef<EditTableHandle<T>>,
 ) {
@@ -786,488 +789,499 @@ function EditTableInner<
         className,
       )}
     >
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-auto overscroll-none"
-        // Keyboard focus scrolls cells into view clear of the fixed columns.
-        style={{ scrollPaddingLeft: stickyLayout.width }}
-        onScroll={(e) => {
-          const next = e.currentTarget.scrollLeft > 0
-          if (next !== scrolledX) setScrolledX(next)
-        }}
-      >
-        <table
-          ref={tableRef}
-          style={{ width: tableWidth }}
-          className={cn(
-            'text-sm border-separate border-spacing-0 table-fixed',
-            hasWidths ? 'min-w-full' : 'w-full',
-          )}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-auto overscroll-none"
+          // Keyboard focus scrolls cells into view clear of the fixed columns.
+          style={{ scrollPaddingLeft: stickyLayout.width }}
+          onScroll={(e) => {
+            const next = e.currentTarget.scrollLeft > 0
+            if (next !== scrolledX) setScrolledX(next)
+          }}
         >
-          {hasWidths && (
-            <colgroup>
-              {selection && <col style={{ width: SELECT_COL_WIDTH }} />}
-              {columns.map((col) => (
-                <col
-                  key={col.key}
-                  ref={(el) => {
-                    if (el) colRefs.current.set(col.key, el)
-                    else colRefs.current.delete(col.key)
-                  }}
-                  style={{ width: widthOf(col) }}
-                />
-              ))}
-              <col />
-            </colgroup>
-          )}
-
-          <thead>
-            <tr ref={headerRowRef}>
-              {selection && (
-                <th
-                  data-sticky-col={SELECT_COL}
-                  style={stickyFor(SELECT_COL, 'header').style}
-                  className={cn(
-                    'w-10 px-4 py-2.5 border-b border-r border-border',
-                    headerStickyClass,
-                    stickyFor(SELECT_COL, 'header').className,
-                  )}
-                >
-                  <Checkbox
-                    checked={
-                      selectableKeys.length > 0 &&
-                      selectableKeys.every((key) =>
-                        selection.selectedKeys.has(key),
-                      )
-                        ? true
-                        : selectableKeys.some((key) =>
-                              selection.selectedKeys.has(key),
-                            )
-                          ? 'indeterminate'
-                          : false
-                    }
-                    disabled={selectableKeys.length === 0}
-                    onCheckedChange={(checked) =>
-                      selection.onSelectionChange(
-                        checked ? new Set(selectableKeys) : new Set(),
-                      )
-                    }
-                    aria-label="Seleziona tutto"
+          <table
+            ref={tableRef}
+            style={{ width: tableWidth }}
+            className={cn(
+              'text-sm border-separate border-spacing-0 table-fixed',
+              hasWidths ? 'min-w-full' : 'w-full',
+            )}
+          >
+            {hasWidths && (
+              <colgroup>
+                {selection && <col style={{ width: SELECT_COL_WIDTH }} />}
+                {columns.map((col) => (
+                  <col
+                    key={col.key}
+                    ref={(el) => {
+                      if (el) colRefs.current.set(col.key, el)
+                      else colRefs.current.delete(col.key)
+                    }}
+                    style={{ width: widthOf(col) }}
                   />
-                </th>
-              )}
-              {columnOrderKey ? (
-                <SortableHeaderCells
-                  columns={columns}
-                  onReorder={reorder}
-                  drag={columnDrag}
-                  onDragChange={setColumnDrag}
-                  pinnedKeys={pinnedKeys}
-                  onTogglePin={togglePin}
-                  stickyFor={stickyFor}
-                  resizeHandleFor={resizeHandleFor}
-                />
-              ) : (
-                columns.map(({ key, label }) => (
+                ))}
+                <col />
+              </colgroup>
+            )}
+
+            <thead>
+              <tr ref={headerRowRef}>
+                {selection && (
                   <th
-                    key={key}
-                    data-col={key}
+                    data-sticky-col={SELECT_COL}
+                    style={stickyFor(SELECT_COL, 'header').style}
                     className={cn(
-                      headerCellClass,
-                      'border-b border-r border-border last:border-r-0',
+                      'w-10 px-4 py-2.5 border-b border-r border-border',
                       headerStickyClass,
+                      stickyFor(SELECT_COL, 'header').className,
                     )}
                   >
-                    <span
-                      {...{ [CELL_CONTENT]: '' }}
-                      className="block truncate"
-                      onMouseEnter={titleIfTruncated}
-                    >
-                      {label}
-                    </span>
-                    {resizeHandleFor(key)}
+                    <Checkbox
+                      checked={
+                        selectableKeys.length > 0 &&
+                        selectableKeys.every((key) =>
+                          selection.selectedKeys.has(key),
+                        )
+                          ? true
+                          : selectableKeys.some((key) =>
+                                selection.selectedKeys.has(key),
+                              )
+                            ? 'indeterminate'
+                            : false
+                      }
+                      disabled={selectableKeys.length === 0}
+                      onCheckedChange={(checked) =>
+                        selection.onSelectionChange(
+                          checked ? new Set(selectableKeys) : new Set(),
+                        )
+                      }
+                      aria-label="Seleziona tutto"
+                    />
                   </th>
-                ))
-              )}
-              {hasWidths && (
-                <th
-                  aria-hidden
-                  className={cn('border-b border-border', headerStickyClass)}
-                />
-              )}
-            </tr>
-          </thead>
-
-          <tbody className="bg-card">
-            {currentData.map((item, rowIndex) => {
-              const rowSelectKey = selection ? keyOf(item) : null
-              const rowSelected =
-                rowSelectKey != null &&
-                (selection?.selectedKeys.has(rowSelectKey) ?? false)
-
-              const customItems = rowContextMenu?.(item)
-              const menuItems =
-                customItems || deletable ? (
-                  <>
-                    {customItems}
-                    {customItems && deletable && <ContextMenuSeparator />}
-                    {deletable && (
-                      <ContextMenuItem
-                        variant="destructive"
-                        onSelect={() => deleteRow(rowIndex)}
-                      >
-                        <Trash2 size={14} />
-                        Elimina riga
-                      </ContextMenuItem>
-                    )}
-                  </>
-                ) : null
-
-              const rowBg =
-                menuRow === rowIndex ? cellBg.rowMenu : cellBg.base
-
-              const rowEl = (
-                <tr key={rowIndex}>
-                  {selection && (
-                    <td
-                      style={stickyFor(SELECT_COL, 'body').style}
+                )}
+                {columnOrderKey ? (
+                  <SortableHeaderCells
+                    columns={columns}
+                    onReorder={reorder}
+                    drag={columnDrag}
+                    onDragChange={setColumnDrag}
+                    pinnedKeys={pinnedKeys}
+                    onTogglePin={togglePin}
+                    stickyFor={stickyFor}
+                    resizeHandleFor={resizeHandleFor}
+                  />
+                ) : (
+                  columns.map(({ key, label }) => (
+                    <th
+                      key={key}
+                      data-col={key}
                       className={cn(
-                        'px-4 py-2 text-center align-middle border-r border-border',
-                        rowBg,
-                        rowIndex < currentData.length - 1 &&
-                          'border-b border-border',
-                        stickyFor(SELECT_COL, 'body').className,
+                        headerCellClass,
+                        'border-b border-r border-border last:border-r-0',
+                        headerStickyClass,
                       )}
                     >
-                      {rowSelectKey != null && (
-                        <Checkbox
-                          checked={rowSelected}
-                          onCheckedChange={(checked) => {
-                            const next = new Set(selection.selectedKeys)
-                            if (checked) next.add(rowSelectKey)
-                            else next.delete(rowSelectKey)
-                            selection.onSelectionChange(next)
-                          }}
-                          aria-label="Seleziona riga"
-                        />
+                      <span
+                        {...{ [CELL_CONTENT]: '' }}
+                        className="block truncate"
+                        onMouseEnter={titleIfTruncated}
+                      >
+                        {label}
+                      </span>
+                      {resizeHandleFor(key)}
+                    </th>
+                  ))
+                )}
+                {hasWidths && (
+                  <th
+                    aria-hidden
+                    className={cn('border-b border-border', headerStickyClass)}
+                  />
+                )}
+              </tr>
+            </thead>
+
+            <tbody className="bg-card">
+              {currentData.map((item, rowIndex) => {
+                const rowSelectKey = selection ? keyOf(item) : null
+                const rowSelected =
+                  rowSelectKey != null &&
+                  (selection?.selectedKeys.has(rowSelectKey) ?? false)
+
+                const customItems = rowContextMenu?.(item)
+                const menuItems =
+                  customItems || deletable ? (
+                    <>
+                      {customItems}
+                      {customItems && deletable && <ContextMenuSeparator />}
+                      {deletable && (
+                        <ContextMenuItem
+                          variant="destructive"
+                          onSelect={() => deleteRow(rowIndex)}
+                        >
+                          <Trash2 size={14} />
+                          Elimina riga
+                        </ContextMenuItem>
                       )}
-                    </td>
-                  )}
-                  {columns.map((col) => {
-                    const { key } = col
+                    </>
+                  ) : null
 
-                    const isEditable = isColEditable(col)
-                    const isEditing =
-                      editingCell?.row === rowIndex && editingCell?.key === key
+                const rowBg =
+                  menuRow === rowIndex ? cellBg.rowMenu : cellBg.base
 
-                    const modified = isCellModified(rowIndex, key)
-                    const conflicted = isCellConflicted(rowIndex, key)
+                const rowEl = (
+                  <tr key={rowIndex}>
+                    {selection && (
+                      <td
+                        style={stickyFor(SELECT_COL, 'body').style}
+                        className={cn(
+                          'px-4 py-2 text-center align-middle border-r border-border',
+                          rowBg,
+                          rowIndex < currentData.length - 1 &&
+                            'border-b border-border',
+                          stickyFor(SELECT_COL, 'body').className,
+                        )}
+                      >
+                        {rowSelectKey != null && (
+                          <Checkbox
+                            checked={rowSelected}
+                            onCheckedChange={(checked) => {
+                              const next = new Set(selection.selectedKeys)
+                              if (checked) next.add(rowSelectKey)
+                              else next.delete(rowSelectKey)
+                              selection.onSelectionChange(next)
+                            }}
+                            aria-label="Seleziona riga"
+                          />
+                        )}
+                      </td>
+                    )}
+                    {columns.map((col) => {
+                      const { key } = col
 
-                    const isSelected =
-                      !isEditing &&
-                      selectedCell?.row === rowIndex &&
-                      selectedCell?.key === key
+                      const isEditable = isColEditable(col)
+                      const isEditing =
+                        editingCell?.row === rowIndex &&
+                        editingCell?.key === key
 
-                    if (isEditing) {
-                      const editSticky = stickyFor(key, 'editing')
-                      const editCellClass = cn(
-                        'px-4 py-2 border-b border-r border-border last:border-r-0 ring-2 ring-inset ring-primary/60 bg-background',
-                        editSticky.className,
-                      )
-                      if (col.type === 'select' && col.options) {
-                        const SelectEditor = col.searchable
-                          ? SearchableCellSelect
-                          : CellSelect
+                      const modified = isCellModified(rowIndex, key)
+                      const conflicted = isCellConflicted(rowIndex, key)
+
+                      const isSelected =
+                        !isEditing &&
+                        selectedCell?.row === rowIndex &&
+                        selectedCell?.key === key
+
+                      if (isEditing) {
+                        const editSticky = stickyFor(key, 'editing')
+                        const editCellClass = cn(
+                          'px-4 py-2 border-b border-r border-border last:border-r-0 ring-2 ring-inset ring-primary/60 bg-background',
+                          editSticky.className,
+                        )
+                        if (col.type === 'select' && col.options) {
+                          const SelectEditor = col.searchable
+                            ? SearchableCellSelect
+                            : CellSelect
+                          return (
+                            <td
+                              key={key}
+                              style={editSticky.style}
+                              className={editCellClass}
+                            >
+                              <SelectEditor
+                                value={inputValue}
+                                options={col.options}
+                                onCommit={(finalValue: string) => {
+                                  commitCell(rowIndex, col, finalValue)
+                                  setSelectedCell({ row: rowIndex, key })
+                                  focusCell(rowIndex, key)
+                                }}
+                                onCancel={() => {
+                                  setEditingCell(null)
+                                  setSelectedCell({ row: rowIndex, key })
+                                  focusCell(rowIndex, key)
+                                }}
+                              />
+                            </td>
+                          )
+                        }
+
                         return (
                           <td
                             key={key}
                             style={editSticky.style}
                             className={editCellClass}
                           >
-                            <SelectEditor
+                            <input
+                              ref={inputRef}
+                              autoFocus
                               value={inputValue}
-                              options={col.options}
-                              onCommit={(finalValue: string) => {
-                                commitCell(rowIndex, col, finalValue)
-                                setSelectedCell({ row: rowIndex, key })
-                                focusCell(rowIndex, key)
+                              inputMode={
+                                col.type === 'number' ? 'decimal' : undefined
+                              }
+                              onChange={(e) => setInputValue(e.target.value)}
+                              onFocus={(e) => {
+                                if (editTriggeredByTypingRef.current) {
+                                  editTriggeredByTypingRef.current = false
+                                  const len = e.target.value.length
+                                  e.target.setSelectionRange(len, len)
+                                } else {
+                                  e.target.select()
+                                }
                               }}
-                              onCancel={() => {
-                                setEditingCell(null)
-                                setSelectedCell({ row: rowIndex, key })
-                                focusCell(rowIndex, key)
+                              onBlur={() => {
+                                const nav = pendingNavRef.current
+                                pendingNavRef.current = null
+                                commitCell(rowIndex, col, inputValue)
+                                if (nav) {
+                                  const nextCol = columns.find(
+                                    (c) => c.key === nav.key,
+                                  )!
+                                  if (canEnterEdit(nextCol)) {
+                                    setSelectedCell(null)
+                                    setEditingCell(nav)
+                                    setInputValue(
+                                      String(
+                                        currentData[nav.row]?.[nav.key] ?? '',
+                                      ),
+                                    )
+                                  } else {
+                                    setSelectedCell(nav)
+                                    focusCell(nav.row, nav.key)
+                                  }
+                                }
                               }}
+                              onKeyDown={(e) => {
+                                const nav = (dir: NavDirection) => {
+                                  e.preventDefault()
+                                  pendingNavRef.current = navigateCell(
+                                    rowIndex,
+                                    key,
+                                    dir,
+                                    columns,
+                                    currentData.length,
+                                  )
+                                  inputRef.current?.blur()
+                                }
+                                switch (e.key) {
+                                  case 'Tab':
+                                    nav(e.shiftKey ? 'shift-tab' : 'tab')
+                                    break
+                                  case 'Enter':
+                                    nav(e.shiftKey ? 'up' : 'down')
+                                    break
+                                  case 'ArrowUp':
+                                    nav('up')
+                                    break
+                                  case 'ArrowDown':
+                                    nav('down')
+                                    break
+                                  case 'Escape':
+                                    e.preventDefault()
+                                    setEditingCell(null)
+                                    setSelectedCell({ row: rowIndex, key })
+                                    focusCell(rowIndex, key)
+                                    break
+                                }
+                              }}
+                              className="block h-5 w-full bg-transparent outline-none text-foreground text-sm"
                             />
                           </td>
                         )
                       }
 
+                      const sticky = stickyFor(key, 'body')
+
                       return (
                         <td
                           key={key}
-                          style={editSticky.style}
-                          className={editCellClass}
-                        >
-                          <input
-                            ref={inputRef}
-                            autoFocus
-                            value={inputValue}
-                            inputMode={
-                              col.type === 'number' ? 'decimal' : undefined
+                          style={sticky.style}
+                          tabIndex={isEditable ? 0 : -1}
+                          data-row={rowIndex}
+                          data-col={key}
+                          title={
+                            conflicted
+                              ? 'Modificato anche da un altro utente: salvando, il tuo valore sostituirà il suo.'
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (!isEditable) return
+                            if (col.type === 'boolean') {
+                              toggleCell(rowIndex, col)
+                              return
                             }
-                            onChange={(e) => setInputValue(e.target.value)}
-                            onFocus={(e) => {
-                              if (editTriggeredByTypingRef.current) {
-                                editTriggeredByTypingRef.current = false
-                                const len = e.target.value.length
-                                e.target.setSelectionRange(len, len)
-                              } else {
-                                e.target.select()
-                              }
-                            }}
-                            onBlur={() => {
-                              const nav = pendingNavRef.current
-                              pendingNavRef.current = null
-                              commitCell(rowIndex, col, inputValue)
-                              if (nav) {
-                                const nextCol = columns.find(
-                                  (c) => c.key === nav.key,
-                                )!
-                                if (canEnterEdit(nextCol)) {
-                                  setSelectedCell(null)
-                                  setEditingCell(nav)
-                                  setInputValue(
-                                    String(
-                                      currentData[nav.row]?.[nav.key] ?? '',
-                                    ),
+                            startEdit(rowIndex, col)
+                          }}
+                          onFocus={() =>
+                            setSelectedCell({ row: rowIndex, key })
+                          }
+                          onBlur={() => setSelectedCell(null)}
+                          onKeyDown={(e) => {
+                            const moveSelection = (dir: NavDirection) => {
+                              e.preventDefault()
+                              const next = navigateCell(
+                                rowIndex,
+                                key,
+                                dir,
+                                columns,
+                                currentData.length,
+                              )
+                              if (!next) return
+                              setSelectedCell(next)
+                              focusCell(next.row, next.key)
+                            }
+
+                            switch (e.key) {
+                              case 'Tab':
+                                // only intercept if there's a target; otherwise let browser Tab out
+                                {
+                                  const next = navigateCell(
+                                    rowIndex,
+                                    key,
+                                    e.shiftKey ? 'shift-tab' : 'tab',
+                                    columns,
+                                    currentData.length,
                                   )
-                                } else {
-                                  setSelectedCell(nav)
-                                  focusCell(nav.row, nav.key)
+                                  if (next) {
+                                    e.preventDefault()
+                                    setSelectedCell(next)
+                                    focusCell(next.row, next.key)
+                                  }
                                 }
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              const nav = (dir: NavDirection) => {
-                                e.preventDefault()
-                                pendingNavRef.current = navigateCell(
-                                  rowIndex,
-                                  key,
-                                  dir,
-                                  columns,
-                                  currentData.length,
-                                )
-                                inputRef.current?.blur()
-                              }
-                              switch (e.key) {
-                                case 'Tab':
-                                  nav(e.shiftKey ? 'shift-tab' : 'tab')
-                                  break
-                                case 'Enter':
-                                  nav(e.shiftKey ? 'up' : 'down')
-                                  break
-                                case 'ArrowUp':
-                                  nav('up')
-                                  break
-                                case 'ArrowDown':
-                                  nav('down')
-                                  break
-                                case 'Escape':
+                                break
+                              case 'ArrowUp':
+                                moveSelection('up')
+                                break
+                              case 'ArrowDown':
+                                moveSelection('down')
+                                break
+                              case 'ArrowLeft':
+                                moveSelection('left')
+                                break
+                              case 'ArrowRight':
+                                moveSelection('right')
+                                break
+                              case ' ':
+                                if (isEditable && col.type === 'boolean') {
                                   e.preventDefault()
-                                  setEditingCell(null)
-                                  setSelectedCell({ row: rowIndex, key })
-                                  focusCell(rowIndex, key)
-                                  break
-                              }
-                            }}
-                            className="block h-5 w-full bg-transparent outline-none text-foreground text-sm"
-                          />
+                                  toggleCell(rowIndex, col)
+                                }
+                                break
+                              case 'Enter':
+                              case 'F2':
+                                if (!isEditable) break
+                                e.preventDefault()
+                                if (col.type === 'boolean') {
+                                  toggleCell(rowIndex, col)
+                                } else {
+                                  startEdit(rowIndex, col)
+                                }
+                                break
+                              default:
+                                if (
+                                  canEnterEdit(col) &&
+                                  e.key.length === 1 &&
+                                  !e.ctrlKey &&
+                                  !e.metaKey &&
+                                  !e.altKey
+                                ) {
+                                  e.preventDefault()
+                                  const isFreeInput = col.type !== 'select'
+                                  editTriggeredByTypingRef.current = isFreeInput
+                                  startEdit(
+                                    rowIndex,
+                                    col,
+                                    isFreeInput ? e.key : undefined,
+                                  )
+                                }
+                            }
+                          }}
+                          className={cn(
+                            'px-4 py-2 text-muted-foreground focus:outline-none border-r border-border last:border-r-0 whitespace-nowrap',
+                            col.type === 'boolean' && 'text-center',
+                            rowBg,
+                            modified && cellBg.modified,
+                            conflicted && cellBg.conflicted,
+                            isSelected && [
+                              'ring-2 ring-inset ring-primary/40',
+                              cellBg.selected,
+                            ],
+                            isEditable
+                              ? [
+                                  'cursor-pointer hover:text-foreground',
+                                  cellBg.hover,
+                                ]
+                              : 'ring-muted',
+                            rowIndex < currentData.length - 1 &&
+                              'border-b border-border',
+                            columnDragClass(columnDrag, columns, key, 'body'),
+                            sticky.className,
+                          )}
+                        >
+                          <div
+                            {...{ [CELL_CONTENT]: '' }}
+                            className="truncate"
+                            // The conflict warning on the <td> takes priority.
+                            onMouseEnter={
+                              conflicted ? undefined : titleIfTruncated
+                            }
+                          >
+                            {displayValue(col, item)}
+                          </div>
                         </td>
                       )
-                    }
-
-                    const sticky = stickyFor(key, 'body')
-
-                    return (
+                    })}
+                    {hasWidths && (
                       <td
-                        key={key}
-                        style={sticky.style}
-                        tabIndex={isEditable ? 0 : -1}
-                        data-row={rowIndex}
-                        data-col={key}
-                        title={
-                          conflicted
-                            ? 'Modificato anche da un altro utente: salvando, il tuo valore sostituirà il suo.'
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (!isEditable) return
-                          if (col.type === 'boolean') {
-                            toggleCell(rowIndex, col)
-                            return
-                          }
-                          startEdit(rowIndex, col)
-                        }}
-                        onFocus={() => setSelectedCell({ row: rowIndex, key })}
-                        onBlur={() => setSelectedCell(null)}
-                        onKeyDown={(e) => {
-                          const moveSelection = (dir: NavDirection) => {
-                            e.preventDefault()
-                            const next = navigateCell(
-                              rowIndex,
-                              key,
-                              dir,
-                              columns,
-                              currentData.length,
-                            )
-                            if (!next) return
-                            setSelectedCell(next)
-                            focusCell(next.row, next.key)
-                          }
-
-                          switch (e.key) {
-                            case 'Tab':
-                              // only intercept if there's a target; otherwise let browser Tab out
-                              {
-                                const next = navigateCell(
-                                  rowIndex,
-                                  key,
-                                  e.shiftKey ? 'shift-tab' : 'tab',
-                                  columns,
-                                  currentData.length,
-                                )
-                                if (next) {
-                                  e.preventDefault()
-                                  setSelectedCell(next)
-                                  focusCell(next.row, next.key)
-                                }
-                              }
-                              break
-                            case 'ArrowUp':
-                              moveSelection('up')
-                              break
-                            case 'ArrowDown':
-                              moveSelection('down')
-                              break
-                            case 'ArrowLeft':
-                              moveSelection('left')
-                              break
-                            case 'ArrowRight':
-                              moveSelection('right')
-                              break
-                            case ' ':
-                              if (isEditable && col.type === 'boolean') {
-                                e.preventDefault()
-                                toggleCell(rowIndex, col)
-                              }
-                              break
-                            case 'Enter':
-                            case 'F2':
-                              if (!isEditable) break
-                              e.preventDefault()
-                              if (col.type === 'boolean') {
-                                toggleCell(rowIndex, col)
-                              } else {
-                                startEdit(rowIndex, col)
-                              }
-                              break
-                            default:
-                              if (
-                                canEnterEdit(col) &&
-                                e.key.length === 1 &&
-                                !e.ctrlKey &&
-                                !e.metaKey &&
-                                !e.altKey
-                              ) {
-                                e.preventDefault()
-                                const isFreeInput = col.type !== 'select'
-                                editTriggeredByTypingRef.current = isFreeInput
-                                startEdit(
-                                  rowIndex,
-                                  col,
-                                  isFreeInput ? e.key : undefined,
-                                )
-                              }
-                          }
-                        }}
+                        aria-hidden
                         className={cn(
-                          'px-4 py-2 text-muted-foreground focus:outline-none border-r border-border last:border-r-0 whitespace-nowrap',
-                          col.type === 'boolean' && 'text-center',
                           rowBg,
-                          modified && cellBg.modified,
-                          conflicted && cellBg.conflicted,
-                          isSelected && [
-                            'ring-2 ring-inset ring-primary/40',
-                            cellBg.selected,
-                          ],
-                          isEditable
-                            ? [
-                                'cursor-pointer hover:text-foreground',
-                                cellBg.hover,
-                              ]
-                            : 'ring-muted',
                           rowIndex < currentData.length - 1 &&
                             'border-b border-border',
-                          columnDragClass(columnDrag, columns, key, 'body'),
-                          sticky.className,
                         )}
-                      >
-                        <div
-                          {...{ [CELL_CONTENT]: '' }}
-                          className="truncate"
-                          // The conflict warning on the <td> takes priority.
-                          onMouseEnter={
-                            conflicted ? undefined : titleIfTruncated
-                          }
-                        >
-                          {displayValue(col, item)}
-                        </div>
-                      </td>
-                    )
-                  })}
-                  {hasWidths && (
-                    <td
-                      aria-hidden
-                      className={cn(
-                        rowBg,
-                        rowIndex < currentData.length - 1 &&
-                          'border-b border-border',
-                      )}
-                    />
-                  )}
-                </tr>
-              )
+                      />
+                    )}
+                  </tr>
+                )
 
-              if (!menuItems) return rowEl
+                if (!menuItems) return rowEl
 
-              // Disabled while a cell in this row is being edited so the
-              // input keeps the native copy/paste menu.
-              return (
-                <ContextMenu
-                  key={rowIndex}
-                  onOpenChange={(open) =>
-                    setMenuRow((current) =>
-                      open ? rowIndex : current === rowIndex ? null : current,
-                    )
-                  }
-                >
-                  <ContextMenuTrigger
-                    asChild
-                    disabled={editingCell?.row === rowIndex}
+                // Disabled while a cell in this row is being edited so the
+                // input keeps the native copy/paste menu.
+                return (
+                  <ContextMenu
+                    key={rowIndex}
+                    onOpenChange={(open) =>
+                      setMenuRow((current) =>
+                        open ? rowIndex : current === rowIndex ? null : current,
+                      )
+                    }
                   >
-                    {rowEl}
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>{menuItems}</ContextMenuContent>
-                </ContextMenu>
-              )
-            })}
-          </tbody>
-        </table>
+                    <ContextMenuTrigger
+                      asChild
+                      disabled={editingCell?.row === rowIndex}
+                    >
+                      {rowEl}
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>{menuItems}</ContextMenuContent>
+                  </ContextMenu>
+                )
+              })}
+            </tbody>
+          </table>
 
-        {currentData.length === 0 && (
-          <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
-            {emptyMessage}
-          </div>
+          {currentData.length === 0 && (
+            <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+              {emptyMessage}
+            </div>
+          )}
+
+          {overlay && <div aria-hidden className="h-24 shrink-0" />}
+        </div>
+
+        {overlay && (
+          <div className="absolute inset-x-3 bottom-3 z-30">{overlay}</div>
         )}
       </div>
 

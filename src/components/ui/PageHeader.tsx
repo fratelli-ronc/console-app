@@ -4,7 +4,10 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from './HoverCard'
 
 interface PageHeaderProps {
   title: string
-  subtitle: string
+  subtitle?: string
+  // Inline content (e.g. filters) laid out right after the title, wrapping
+  // onto extra lines when the window is narrow.
+  children?: React.ReactNode
   newLabel?: string
   trailing?: React.JSX.Element
   onNewClick?: () => void
@@ -17,6 +20,7 @@ interface PageHeaderProps {
 export const PageHeader: React.FC<PageHeaderProps> = ({
   title,
   subtitle,
+  children,
   newLabel,
   trailing,
   onNewClick,
@@ -37,13 +41,19 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 
   return (
     <div className="flex items-start justify-between gap-4">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">{title}</h1>
+      <div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="min-h-10 flex flex-col justify-center">
+          <h1 className="text-xl font-bold text-foreground">{title}</h1>
 
-        <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>
+          {subtitle && (
+            <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>
+          )}
+        </div>
+
+        {children}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-4">
         {trailing}
 
         {newButton &&

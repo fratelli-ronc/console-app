@@ -134,6 +134,38 @@ function EditTablePanelInner<
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [runSave])
 
+  const saveBar = isDirty ? (
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg animate-in fade-in slide-in-from-bottom-3 duration-200">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-secondary" />
+
+      <div className="leading-tight">
+        <p className="text-sm font-semibold text-foreground">
+          {pendingCount === 1
+            ? '1 modifica in sospeso'
+            : `${pendingCount} modifiche in sospeso`}
+        </p>
+
+        <p className="text-xs text-muted-foreground">
+          Le modifiche alla tabella non sono ancora applicate.
+        </p>
+      </div>
+
+      <span className="ml-auto" />
+
+      <OutlinedButton
+        type="button"
+        disabled={saving}
+        onClick={() => tableRef.current?.discard()}
+      >
+        Annulla
+      </OutlinedButton>
+
+      <FilledButton type="button" disabled={saving} onClick={runSave}>
+        {saving ? 'Salvataggio...' : 'Salva modifiche'}
+      </FilledButton>
+    </div>
+  ) : null
+
   return (
     <div className={cn('h-full flex flex-col gap-6', className)}>
       {filters && <div className="flex items-start gap-3">{filters}</div>}
@@ -151,44 +183,13 @@ function EditTablePanelInner<
         emptyMessage={emptyMessage}
         columnOrderKey={columnOrderKey}
         rowContextMenu={rowContextMenu}
+        overlay={saveBar}
         onDirtyChange={(dirty, count) => {
           setIsDirty(dirty)
           setPendingCount(count)
           onDirtyChange?.(dirty)
         }}
       />
-
-      {isDirty && (
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-secondary" />
-
-          <div className="leading-tight">
-            <p className="text-sm font-semibold text-foreground">
-              {pendingCount === 1
-                ? '1 modifica in sospeso'
-                : `${pendingCount} modifiche in sospeso`}
-            </p>
-
-            <p className="text-xs text-muted-foreground">
-              Le modifiche alla tabella non sono ancora applicate.
-            </p>
-          </div>
-
-          <span className="ml-auto" />
-
-          <OutlinedButton
-            type="button"
-            disabled={saving}
-            onClick={() => tableRef.current?.discard()}
-          >
-            Annulla
-          </OutlinedButton>
-
-          <FilledButton type="button" disabled={saving} onClick={runSave}>
-            {saving ? 'Salvataggio...' : 'Salva modifiche'}
-          </FilledButton>
-        </div>
-      )}
 
       {unsavedChangesDialog}
     </div>
