@@ -2,35 +2,21 @@
 
 ### New Features
 
-- **Station versions** — Each successful deploy now saves the configuration it sent to the station as a version. Open a station from the Deploy page and go to the new "Versioni" tab to see them, newest first. The one on the servers now is marked "Attuale".
-  - "Scarica" saves a version's config file to your computer.
-  - "Ripristina…" shows what restoring that version would change, field by field ("Attuale" → "Versione"), before you confirm with "Ripristina e distribuisci". The station is rewritten as it was in that version and deployed right away. The photo and the server tree are not restored.
-  - Before you confirm, you are warned if the station has changes that were never deployed (they will be lost) or if a group's server path is different from the one in the version (the current path is used).
-  - Restoring is refused, with the reason, if the version uses station or group IDs that now belong to something else, or if some of its groups can no longer be deployed.
-  - If the deploy after a restore fails, the restore is kept and the station stays "In sospeso" so you can deploy it again later.
-  - Only deploys made from this version onwards are saved, so older deploys have no version.
-- **Discard pending changes** — "Scarta" on a station row (and "Scarta modifiche" in the station's changes dialog) undoes every change made since the station's last deploy, after a confirmation. Nothing is deployed.
-  - If some differences cannot be undone for this station alone (for example a tag renamed for all stations), you are told how many remain.
-  - Discarding is refused if a deploy is running, if the station was never deployed since the change log was introduced, or if the changes moved groups or variables to or from another station.
-  - On the "Attività" page, discarded changes show as "Scartata". Restores and discards also appear there as "Ripristino versione" and "Modifiche scartate".
-- **Modbus test** — The edit dialog of Modbus and Modbus MX3 variables has a new "Test Modbus" section. "Leggi" reads the variable's memory-map entry straight from the device, using the values in the dialog even before you save them. Your PC must be able to reach the group's IP address (LAN or VPN). The test only reads and never writes to the device.
-  - The result shows each register in decimal, hex and binary (or each bit for coils and input status), plus the connection and read times.
-  - For Modbus variables it also shows the decoded value, using the format, exponent and unit as the stations would. The K factor is not applied.
-  - If you change a setting after reading, the result is marked as out of date ("parametri cambiati dopo la lettura: rileggi").
-- **Pin columns in the variables grid** — Click the pin icon in a column header ("Fissa colonna") to keep that column on the left while you scroll sideways. Pinned columns can be reordered among themselves. When you unpin a column ("Sblocca colonna"), it goes back to where it was. "Ripristina colonne" also removes all pins. Pins are saved per user.
-- **Sticky table headers** — Column headers in the editable grids now stay visible while you scroll down.
-- **Clean up deleted stations** — The Deploy page has a new "Stazioni eliminate" section for deleted stations whose configuration is still on the servers. "Rimuovi dai server" (or "Rimuovi tutte") removes it to complete the deletion.
-- **Formatted release notes** — The update dialog and the update section in Settings now show release notes with headings and lists instead of plain text.
+- **Python script editor** — The edit dialog of Python variables has a new "Script" section with a preview of the script's first lines and its line count. "Modifica script" (or "Scrivi script" when there is none yet) opens a full-screen editor with Python syntax highlighting.
+  - Autocomplete suggestions come from the server of the variable's group as you type.
+  - "Esegui" (or Ctrl/⌘+Enter) runs the script on the group's server, using the code in the editor even before you save it. The result shows the value returned by `main()`, the output and errors, the duration and the exit code. If the script takes too long, it is stopped, just as Pycron would stop it.
+  - If you change the code after running it, the result is marked as out of date ("codice cambiato dopo l'esecuzione: riesegui").
+  - Running is disabled if the variable's group has no server.
+  - "Applica" puts the code back into the variable dialog; it is saved with the rest of the variable. Closing the editor with changes not applied asks for confirmation.
+  - In the change history, a script change shows as its line count and a short fingerprint (for example "12 righe · #a3f9c1"), and script imports show as "Importazione script".
+- **Resizable columns in the editable grids** — Drag the right edge of a column header to change its width, or double-click it to fit the column to its content. Widths are saved per user, and "Ripristina colonne" also resets them.
+- **Collapsible sidebar** — The button in the header (or ⌘B / Ctrl+B) collapses the sidebar to icons only. Hovering an icon shows its name. Clicking an item with a submenu expands the sidebar again. The choice is remembered.
 
 ### Changes
 
-- **Disabled stations and groups are deployed** — They are no longer skipped. They are sent to the servers marked as disabled. The "Disabilitata" badge no longer replaces the station's deploy status. Disabled groups can now also show "Modifiche in sospeso".
-- **Stations with no groups can be deployed** — If the station's last deploy left files on a server, deploying it removes them.
-- **History and versions are always available** — The station dialog on the Deploy page always shows the "Cronologia" and "Versioni" tabs, even when the station has no pending changes.
+- **More compact Variables page** — The station and group filters now sit next to the page title, with search, class and tag filters on the line below, leaving more room for the grid. When variables are selected, the "Azioni" menu (Sposta in gruppo, Clona, Elimina) is at the top right of the page.
+- **Save bar over the grid** — The "modifiche in sospeso" bar now floats over the bottom of the grid instead of pushing it up.
 
 ### Fixes
 
-- Table rows and buttons now have the same height across all tables.
-- Form fields in the variable dialog now have consistent sizes.
-- Long server names in the deploy dialog are cut off instead of widening the dialog.
-- The "Attività" page now shows its name in the header breadcrumb.
+- Column titles in the editable grids are no longer cut off by default. You can still drag a column narrower than its title.
