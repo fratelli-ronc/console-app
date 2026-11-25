@@ -72,7 +72,7 @@ export const CellSelect: React.FC<CellSelectProps> = ({
   return (
     <div ref={containerRef} className="relative">
       <div className="flex h-5 items-center justify-between gap-2 text-foreground text-sm select-none">
-        <span>{currentLabel}</span>
+        <span className="truncate">{currentLabel}</span>
         <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
       </div>
 

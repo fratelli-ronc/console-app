@@ -34,7 +34,7 @@ import {
 } from '../ContextMenu'
 import { CellSelect } from './CellSelect'
 import { SearchableCellSelect } from './SearchableCellSelect'
-import { useColumnOrder } from './useColumnOrder'
+import { useColumnLayout } from './useColumnLayout'
 import {
   useEditTable,
   type EditTableRebaseResult,
@@ -54,8 +54,9 @@ export interface EditTableColumn<
 > {
   key: keyof T & string
   label: string
-  // e.g. '10rem'; when any column sets it the table switches to sized
-  // columns with horizontal scroll.
+  // e.g. '10rem'; when any column sets it the table switches to sized,
+  // user-resizable columns with horizontal scroll (columns without one get
+  // DEFAULT_COL_WIDTH). Content that doesn't fit is truncated.
   width?: string
   editable?: boolean
   // Picks the built-in cell editor. Defaults to 'text'.
@@ -110,8 +111,9 @@ interface EditTableProps<
   selection?: EditTableSelection
   // Shown centered in the body when there are no rows.
   emptyMessage?: React.ReactNode
-  // Enables drag-to-reorder headers; the order is persisted per user under
-  // this key. Omit to keep the columns in their declared order.
+  // Enables drag-to-reorder headers; the order, pins and resized widths are
+  // persisted per user under this key. Omit to keep the columns in their
+  // declared order (resizing then only lasts until unmount).
   columnOrderKey?: string
   // Items (ContextMenuItem etc.) for the right-click menu of a row. Return
   // null for no custom items; with no items and no delete entry the row
@@ -185,6 +187,54 @@ const cellBg = {
 
 // Sticky key of the selection checkbox column, which is always fixed first.
 const SELECT_COL = '__select'
+const SELECT_COL_WIDTH = '2.75rem'
+
+// Sized mode: width of a column that declares none, and the narrowest a
+// column can be dragged to (px).
+const DEFAULT_COL_WIDTH = '10rem'
+const MIN_COL_WIDTH = 56
+
+// Marks the element holding a cell's content, measured by auto-fit.
+const CELL_CONTENT = 'data-cell-content'
+
+// Shows the full text as a tooltip, but only when the cell truncates it.
+function titleIfTruncated(e: React.MouseEvent<HTMLElement>) {
+  const el = e.currentTarget
+  if (el.scrollWidth > el.clientWidth) el.title = el.textContent ?? ''
+  else el.removeAttribute('title')
+}
+
+// The natural width of a cell (th or td): its content laid out on one line,
+// plus the cell's padding and borders. A Range measures the content even
+// when it's truncated or narrower than the cell.
+function naturalCellWidth(cell: HTMLElement, range: Range): number {
+  const content = cell.querySelector(`[${CELL_CONTENT}]`)
+  if (!content) return 0
+  range.selectNodeContents(content)
+  const s = getComputedStyle(cell)
+  return (
+    range.getBoundingClientRect().width +
+    parseFloat(s.paddingLeft) +
+    parseFloat(s.paddingRight) +
+    parseFloat(s.borderLeftWidth) +
+    parseFloat(s.borderRightWidth)
+  )
+}
+
+// The grab area on a header cell's right edge: drag to resize, double-click
+// to fit the content.
+const ColumnResizeHandle: React.FC<{
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void
+  onAutoFit: () => void
+}> = ({ onPointerDown, onAutoFit }) => (
+  <span
+    aria-hidden
+    title="Trascina per ridimensionare, doppio clic per adattare"
+    onPointerDown={onPointerDown}
+    onDoubleClick={onAutoFit}
+    className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize touch-none after:absolute after:inset-y-1.5 after:right-0 after:w-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity hover:after:opacity-100 data-active:after:opacity-100"
+  />
+)
 
 // Soft edge on the last fixed column while the body is scrolled sideways
 // beneath it.
@@ -236,7 +286,8 @@ const SortableHeaderCell: React.FC<{
   pinned: boolean
   sticky: StickyCell
   onTogglePin: () => void
-}> = ({ id, label, className, pinned, sticky, onTogglePin }) => {
+  resizeHandle?: React.ReactNode
+}> = ({ id, label, className, pinned, sticky, onTogglePin, resizeHandle }) => {
   const { attributes, listeners, setNodeRef } = useSortable({
     id,
     // Keep table semantics; useSortable would otherwise stamp role="button".
@@ -251,6 +302,7 @@ const SortableHeaderCell: React.FC<{
       {...attributes}
       {...listeners}
       data-sticky-col={pinned ? id : undefined}
+      data-col={id}
       style={sticky.style}
       className={cn(
         headerCellClass,
@@ -264,7 +316,13 @@ const SortableHeaderCell: React.FC<{
         size={12}
         className="absolute left-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-60"
       />
-      {label}
+      <span
+        {...{ [CELL_CONTENT]: '' }}
+        className="block truncate"
+        onMouseEnter={titleIfTruncated}
+      >
+        {label}
+      </span>
       <button
         type="button"
         aria-label={pinLabel}
@@ -283,6 +341,7 @@ const SortableHeaderCell: React.FC<{
       >
         <Pin size={12} className={cn(pinned && 'fill-current')} />
       </button>
+      {resizeHandle}
     </th>
   )
 }
@@ -298,6 +357,7 @@ function SortableHeaderCells({
   pinnedKeys,
   onTogglePin,
   stickyFor,
+  resizeHandleFor,
 }: {
   columns: { key: string; label: string }[]
   onReorder: (activeKey: string, overKey: string) => void
@@ -307,6 +367,7 @@ function SortableHeaderCells({
   pinnedKeys: string[]
   onTogglePin: (key: string) => void
   stickyFor: (key: string, layer: 'header') => StickyCell
+  resizeHandleFor: (key: string) => React.ReactNode
 }) {
   // Columns only reorder within their pin zone, so a target in the other
   // zone gets no drop feedback.
@@ -362,6 +423,7 @@ function SortableHeaderCells({
             pinned={pinnedKeys.includes(key)}
             sticky={stickyFor(key, 'header')}
             onTogglePin={() => onTogglePin(key)}
+            resizeHandle={resizeHandleFor(key)}
           />
         ))}
       </SortableContext>
@@ -486,17 +548,104 @@ function EditTableInner<
   const {
     orderedColumns: columns,
     pinnedKeys,
+    columnWidths,
     reorder,
     togglePin,
-    reset: resetColumnOrder,
-    isCustomized: isColumnOrderCustomized,
-  } = useColumnOrder(declaredColumns, columnOrderKey)
+    resize,
+    reset: resetColumnLayout,
+    isCustomized: isColumnLayoutCustomized,
+  } = useColumnLayout(declaredColumns, columnOrderKey)
   const [columnDrag, setColumnDrag] = useState<ColumnDrag | null>(null)
   // Row whose context menu is open; highlighted while the menu shows.
   const [menuRow, setMenuRow] = useState<number | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
   const headerRowRef = useRef<HTMLTableRowElement>(null)
+  const colRefs = useRef(new Map<string, HTMLTableColElement>())
+
+  // Sized mode: every column has an exact width (resized, else declared,
+  // else the default) and the table is as wide as their sum, so dragging one
+  // edge moves only that column. A trailing filler column takes up any slack
+  // when the columns are narrower than the container.
+  const hasWidths = columns.some((c) => c.width)
+  const widthOf = (col: EditTableColumn<T>) => {
+    const px = columnWidths[col.key]
+    return px != null ? `${px}px` : (col.width ?? DEFAULT_COL_WIDTH)
+  }
+  const tableWidth = hasWidths
+    ? `calc(${[
+        ...(selection ? [SELECT_COL_WIDTH] : []),
+        ...columns.map(widthOf),
+      ].join(' + ')})`
+    : undefined
+
+  // Drag-resizes a column. While dragging, the <col> and table widths are
+  // set on the DOM directly (re-rendering every row per pointer move would
+  // lag on big tables); the final width is committed on release.
+  const startResize = (key: string, e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return
+    // Keep the press from starting a column drag or selecting text.
+    e.preventDefault()
+    e.stopPropagation()
+
+    const handle = e.currentTarget
+    const cell = handle.closest('th')
+    const colEl = colRefs.current.get(key)
+    const table = tableRef.current
+    const container = containerRef.current
+    if (!cell || !colEl || !table || !container) return
+
+    const startX = e.clientX
+    const startWidth = cell.getBoundingClientRect().width
+    const startTableWidth = table.style.width
+    let width = startWidth
+
+    handle.setPointerCapture(e.pointerId)
+    handle.dataset.active = ''
+    container.dataset.resizing = ''
+
+    const onMove = (ev: PointerEvent) => {
+      width = Math.max(MIN_COL_WIDTH, startWidth + ev.clientX - startX)
+      colEl.style.width = `${width}px`
+      table.style.width = `calc(${startTableWidth} + ${width - startWidth}px)`
+    }
+    const onEnd = () => {
+      handle.removeEventListener('pointermove', onMove)
+      handle.removeEventListener('lostpointercapture', onEnd)
+      delete handle.dataset.active
+      delete container.dataset.resizing
+      // A plain click (e.g. the first half of a double-click) changes
+      // nothing, so it shouldn't save a width either.
+      if (width !== startWidth) resize(key, width)
+    }
+    handle.addEventListener('pointermove', onMove)
+    // Fires on release and on any interruption (pointercancel, unmount).
+    handle.addEventListener('lostpointercapture', onEnd)
+  }
+
+  // Sizes a column to its widest content among the rendered rows and the
+  // header label.
+  const autoFit = (key: string) => {
+    const container = containerRef.current
+    if (!container) return
+    const range = document.createRange()
+    let width = MIN_COL_WIDTH
+    container
+      .querySelectorAll<HTMLElement>(`[data-col="${CSS.escape(key)}"]`)
+      .forEach((cell) => {
+        width = Math.max(width, naturalCellWidth(cell, range))
+      })
+    resize(key, Math.ceil(width))
+  }
+
+  const resizeHandleFor = (key: string) =>
+    hasWidths ? (
+      <ColumnResizeHandle
+        onPointerDown={(e) => startResize(key, e)}
+        onAutoFit={() => autoFit(key)}
+      />
+    ) : null
 
   // Fixed columns, left to right: the selection checkbox, then the pinned
   // columns. Each sticks at the summed width of the fixed columns before it.
@@ -508,8 +657,8 @@ function EditTableInner<
   }>({ lefts: {}, width: 0 })
   const [scrolledX, setScrolledX] = useState(false)
 
-  // Widths are measured rather than read from the column config: in sized
-  // mode a column's width is only a minimum and grows with its content.
+  // Widths are measured rather than read from the column config: they mix
+  // rem and px, and track a column's live width while it's being resized.
   const stickyKeysSig = stickyKeys.join('\n')
   useLayoutEffect(() => {
     const row = headerRowRef.current
@@ -621,8 +770,6 @@ function EditTableInner<
     return String(value ?? '')
   }
 
-  const hasWidths = columns.some((c) => c.width)
-
   const selectableKeys = selection
     ? currentData
         .map((row) => keyOf(row))
@@ -634,6 +781,8 @@ function EditTableInner<
       ref={containerRef}
       className={cn(
         'rounded-xl border border-border flex flex-col overflow-hidden',
+        // Keep the resize cursor while dragging over cells that set their own.
+        'data-resizing:select-none data-resizing:**:cursor-col-resize!',
         className,
       )}
     >
@@ -648,20 +797,27 @@ function EditTableInner<
         }}
       >
         <table
+          ref={tableRef}
+          style={{ width: tableWidth }}
           className={cn(
-            'text-sm border-separate border-spacing-0',
-            hasWidths ? 'table-auto w-max min-w-full' : 'w-full table-fixed',
+            'text-sm border-separate border-spacing-0 table-fixed',
+            hasWidths ? 'min-w-full' : 'w-full',
           )}
         >
           {hasWidths && (
             <colgroup>
-              {selection && <col style={{ width: '2.75rem' }} />}
+              {selection && <col style={{ width: SELECT_COL_WIDTH }} />}
               {columns.map((col) => (
                 <col
                   key={col.key}
-                  style={col.width ? { width: col.width } : undefined}
+                  ref={(el) => {
+                    if (el) colRefs.current.set(col.key, el)
+                    else colRefs.current.delete(col.key)
+                  }}
+                  style={{ width: widthOf(col) }}
                 />
               ))}
+              <col />
             </colgroup>
           )}
 
@@ -709,20 +865,35 @@ function EditTableInner<
                   pinnedKeys={pinnedKeys}
                   onTogglePin={togglePin}
                   stickyFor={stickyFor}
+                  resizeHandleFor={resizeHandleFor}
                 />
               ) : (
                 columns.map(({ key, label }) => (
                   <th
                     key={key}
+                    data-col={key}
                     className={cn(
                       headerCellClass,
                       'border-b border-r border-border last:border-r-0',
                       headerStickyClass,
                     )}
                   >
-                    {label}
+                    <span
+                      {...{ [CELL_CONTENT]: '' }}
+                      className="block truncate"
+                      onMouseEnter={titleIfTruncated}
+                    >
+                      {label}
+                    </span>
+                    {resizeHandleFor(key)}
                   </th>
                 ))
+              )}
+              {hasWidths && (
+                <th
+                  aria-hidden
+                  className={cn('border-b border-border', headerStickyClass)}
+                />
               )}
             </tr>
           </thead>
@@ -1041,10 +1212,29 @@ function EditTableInner<
                           sticky.className,
                         )}
                       >
-                        {displayValue(col, item)}
+                        <div
+                          {...{ [CELL_CONTENT]: '' }}
+                          className="truncate"
+                          // The conflict warning on the <td> takes priority.
+                          onMouseEnter={
+                            conflicted ? undefined : titleIfTruncated
+                          }
+                        >
+                          {displayValue(col, item)}
+                        </div>
                       </td>
                     )
                   })}
+                  {hasWidths && (
+                    <td
+                      aria-hidden
+                      className={cn(
+                        rowBg,
+                        rowIndex < currentData.length - 1 &&
+                          'border-b border-border',
+                      )}
+                    />
+                  )}
                 </tr>
               )
 
@@ -1082,10 +1272,10 @@ function EditTableInner<
       </div>
 
       <div className="flex items-center justify-end px-4 py-2.5 bg-muted/20 border-t border-border">
-        {isColumnOrderCustomized && (
+        {isColumnLayoutCustomized && (
           <button
             type="button"
-            onClick={resetColumnOrder}
+            onClick={resetColumnLayout}
             className="mr-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           >
             <RotateCcw size={12} />
