@@ -572,9 +572,46 @@ function EditTableInner<
   // edge moves only that column. A trailing filler column takes up any slack
   // when the columns are narrower than the container.
   const hasWidths = columns.some((c) => c.width)
+
+  // Natural width of each header (label + padding, px). A column that hasn't
+  // been resized is never narrower than this, so its title isn't truncated
+  // by default; the user can still drag it narrower.
+  const [headerWidths, setHeaderWidths] = useState<Record<string, number>>({})
+  const headerSig = columns.map((c) => `${c.key}\t${c.label}`).join('\n')
+  useLayoutEffect(() => {
+    const row = headerRowRef.current
+    if (!hasWidths || !row) return
+    const measure = () => {
+      const range = document.createRange()
+      const next: Record<string, number> = {}
+      row.querySelectorAll<HTMLElement>('th[data-col]').forEach((cell) => {
+        next[cell.dataset.col!] = Math.ceil(naturalCellWidth(cell, range))
+      })
+      setHeaderWidths((prev) =>
+        Object.keys(next).length === Object.keys(prev).length &&
+        Object.keys(next).every((k) => prev[k] === next[k])
+          ? prev
+          : next,
+      )
+    }
+    measure()
+    // Labels measured before the web font loads come out with the wrong
+    // width; measure again once it has.
+    let cancelled = false
+    document.fonts.ready.then(() => {
+      if (!cancelled) measure()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [hasWidths, headerSig])
+
   const widthOf = (col: EditTableColumn<T>) => {
     const px = columnWidths[col.key]
-    return px != null ? `${px}px` : (col.width ?? DEFAULT_COL_WIDTH)
+    if (px != null) return `${px}px`
+    const declared = col.width ?? DEFAULT_COL_WIDTH
+    const header = headerWidths[col.key]
+    return header ? `max(${declared}, ${header}px)` : declared
   }
   const tableWidth = hasWidths
     ? `calc(${[
