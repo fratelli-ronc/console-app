@@ -29,10 +29,62 @@ import {
 const REGISTRY_HOST = '10.0.10.69'
 const CALL_DELAY_MS = 2000
 const POLL_INTERVAL_MS = 8000
+const CONFIRM_TIMEOUT_MS = 3 * 60 * 1000
 
-type ServiceRunStatus = 'processing' | 'success' | 'failed'
+const TRANSITIONAL_STATUSES = new Set([
+  'restarting',
+  'stopping',
+  'starting:healthy',
+  'starting:unhealthy',
+])
+
+type ServiceRunStatus =
+  | 'processing'
+  | 'success'
+  | 'degraded'
+  | 'failed'
+  | 'unconfirmed'
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// The tag is the segment after the last ":" only when that segment has no "/".
+// "host:5000/app:1.2.3" → "1.2.3"; "host:5000/app" → "".
+function imageTag(image: string): string {
+  const separator = image.lastIndexOf(':')
+  if (separator === -1 || image.slice(separator).includes('/')) return ''
+  return image.slice(separator + 1)
+}
+
+function nextRunStatus(
+  current: ServiceRunStatus,
+  service: { image: string; status: string } | undefined,
+  version: string,
+  elapsedMs: number,
+): ServiceRunStatus {
+  if (current !== 'processing') return current
+
+  const timedOut = elapsedMs >= CONFIRM_TIMEOUT_MS
+  if (!service || imageTag(service.image) !== version) {
+    return timedOut ? 'unconfirmed' : 'processing'
+  }
+
+  switch (service.status) {
+    case 'running:healthy':
+    case 'running:unknown':
+      return 'success'
+    case 'running:unhealthy':
+    case 'degraded:unhealthy':
+      return 'degraded'
+    case 'exited':
+      return 'failed'
+    default:
+      return TRANSITIONAL_STATUSES.has(service.status) && !timedOut
+        ? 'processing'
+        : 'unconfirmed'
+  }
+}
+
+const accepted = (result: unknown) => result != null
 
 export const UpdateImageDialog: React.FC = () => {
   const { isOpen, imageName, versions, close, markCompleted } =
@@ -50,10 +102,25 @@ export const UpdateImageDialog: React.FC = () => {
   const isUpdatingRef = useRef(false)
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const justResetRef = useRef(false)
+  const runIdRef = useRef(0)
+  const serviceStatusRef = useRef<Record<string, ServiceRunStatus>>({})
+  const processingSinceRef = useRef<Record<string, number>>({})
 
   useEffect(() => {
     isUpdatingRef.current = isUpdating
   }, [isUpdating])
+
+  const applyStatus = (
+    updater: (
+      prev: Record<string, ServiceRunStatus>,
+    ) => Record<string, ServiceRunStatus>,
+  ) => {
+    setServiceStatus((prev) => {
+      const next = updater(prev)
+      serviceStatusRef.current = next
+      return next
+    })
+  }
 
   const stopPolling = () => {
     if (pollTimerRef.current) {
@@ -62,56 +129,52 @@ export const UpdateImageDialog: React.FC = () => {
     }
   }
 
-  const pollServiceStatuses = async (version: string) => {
-    if (!imageName) return
+  const hasProcessing = () =>
+    Object.values(serviceStatusRef.current).some(
+      (status) => status === 'processing',
+    )
+
+  const finishIfSettled = () => {
+    if (hasProcessing() || isUpdatingRef.current) return
+    stopPolling()
+    markCompleted()
+  }
+
+  const pollServiceStatuses = async (version: string, runId: number) => {
+    if (!imageName || runIdRef.current !== runId) return
+    if (!hasProcessing() && !isUpdatingRef.current) {
+      finishIfSettled()
+      return
+    }
+
     const res = await listServicesByImage()
-    if (!res) return
+    if (!res || runIdRef.current !== runId) return
 
     const services = Object.values(res[imageName] ?? {}).flat()
     const byUuid = new Map(services.map((s) => [s.uuid, s] as const))
+    const now = Date.now()
 
-    let stillProcessing = false
-    setServiceStatus((prev) => {
+    applyStatus((prev) => {
       const next = { ...prev }
       for (const uuid of Object.keys(prev)) {
-        if (next[uuid] !== 'processing') continue
-
-        const service = byUuid.get(uuid)
-        if (!service) {
-          stillProcessing = true
-          continue
-        }
-
-        const currentTag = service.image.split(':').at(-1)
-        if (currentTag !== version) {
-          stillProcessing = true
-          continue
-        }
-
-        if (
-          service.status === 'running:healthy' ||
-          service.status === 'running:unknown'
-        ) {
-          next[uuid] = 'success'
-        } else if (service.status === 'exited') {
-          next[uuid] = 'failed'
-        } else {
-          stillProcessing = true
-        }
+        const elapsed = now - (processingSinceRef.current[uuid] ?? now)
+        next[uuid] = nextRunStatus(
+          next[uuid],
+          byUuid.get(uuid),
+          version,
+          elapsed,
+        )
       }
       return next
     })
 
-    if (!stillProcessing && !isUpdatingRef.current) {
-      stopPolling()
-      markCompleted()
-    }
+    finishIfSettled()
   }
 
-  const startPolling = (version: string) => {
+  const startPolling = (version: string, runId: number) => {
     stopPolling()
     pollTimerRef.current = setInterval(
-      () => pollServiceStatuses(version),
+      () => pollServiceStatuses(version, runId),
       POLL_INTERVAL_MS,
     )
   }
@@ -142,6 +205,9 @@ export const UpdateImageDialog: React.FC = () => {
     setCustomTag('')
     setSelectedUuids(new Set(rows.map((r) => r.uuid)))
     setIsUpdating(false)
+    isUpdatingRef.current = false
+    serviceStatusRef.current = {}
+    processingSinceRef.current = {}
     setServiceStatus({})
 
     if (!imageName || !isPrivateImage) return
@@ -206,41 +272,70 @@ export const UpdateImageDialog: React.FC = () => {
       allSelected ? new Set() : new Set(selectableRows.map((r) => r.uuid)),
     )
 
+  const requestClose = () => {
+    runIdRef.current += 1
+    isUpdatingRef.current = false
+    stopPolling()
+    if (Object.keys(serviceStatusRef.current).length > 0) markCompleted()
+    close()
+  }
+
   const handleUpdate = async () => {
     if (!selectedVersion || selectedUuids.size === 0) return
 
+    const runId = ++runIdRef.current
+    const version = selectedVersion
     const targetUuids = rows
       .filter((r) => selectedUuids.has(r.uuid))
       .map((r) => r.uuid)
 
     setIsUpdating(true)
-    startPolling(selectedVersion)
+    isUpdatingRef.current = true
+    startPolling(version, runId)
 
     for (const uuid of targetUuids) {
-      setServiceStatus((prev) => ({ ...prev, [uuid]: 'processing' }))
+      if (runIdRef.current !== runId) return
 
-      await updateServiceImageTag(uuid, selectedVersion)
+      applyStatus((prev) => ({ ...prev, [uuid]: 'processing' }))
+      processingSinceRef.current[uuid] = Date.now()
+
+      const tagged = await updateServiceImageTag(uuid, version)
+      if (runIdRef.current !== runId) return
       await delay(CALL_DELAY_MS)
-      await requestRestartResource(uuid)
+      if (runIdRef.current !== runId) return
+
+      if (!accepted(tagged)) {
+        applyStatus((prev) => ({ ...prev, [uuid]: 'failed' }))
+        continue
+      }
+
+      const restarted = await requestRestartResource(uuid)
+      if (runIdRef.current !== runId) return
       await delay(CALL_DELAY_MS)
+      if (runIdRef.current !== runId) return
+
+      if (!accepted(restarted)) {
+        applyStatus((prev) => ({ ...prev, [uuid]: 'failed' }))
+      }
     }
 
+    if (runIdRef.current !== runId) return
+    isUpdatingRef.current = false
     setIsUpdating(false)
+    finishIfSettled()
   }
 
   const trackedUuids = Object.keys(serviceStatus)
   const hasPendingConfirmation = trackedUuids.some(
     (uuid) => serviceStatus[uuid] === 'processing',
   )
-  const isBusy = isUpdating || hasPendingConfirmation
-  const updateCompleted =
-    !isBusy &&
-    trackedUuids.length > 0 &&
-    trackedUuids.every((uuid) => serviceStatus[uuid] === 'success')
+  const isRunning = isUpdating || hasPendingConfirmation
+  const isSettled = !isRunning && trackedUuids.length > 0
+  const formLocked = isRunning || isSettled
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && !isBusy && close()}>
-      <DialogContent className="max-w-lg" showCloseButton={!isBusy}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && requestClose()}>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Aggiorna versione</DialogTitle>
           <DialogDescription className="font-mono">
@@ -252,9 +347,7 @@ export const UpdateImageDialog: React.FC = () => {
           <Select
             value={selectedTag}
             onValueChange={setSelectedTag}
-            disabled={
-              tags === null || tags.length === 0 || isBusy || updateCompleted
-            }
+            disabled={tags === null || tags.length === 0 || formLocked}
           >
             <SelectTrigger className="w-full">
               <SelectValue
@@ -285,7 +378,7 @@ export const UpdateImageDialog: React.FC = () => {
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            disabled={isBusy || updateCompleted}
+            disabled={formLocked}
             className="w-full h-9 px-3 text-sm bg-background border border-border rounded-lg outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring placeholder:text-placeholder transition disabled:opacity-50"
           />
         )}
@@ -303,12 +396,10 @@ export const UpdateImageDialog: React.FC = () => {
                         if (el) el.indeterminate = someSelected
                       }}
                       onChange={toggleAll}
-                      disabled={
-                        selectableRows.length === 0 || isBusy || updateCompleted
-                      }
+                      disabled={selectableRows.length === 0 || formLocked}
                       className={cn(
                         'h-4 w-4 rounded border-border accent-primary',
-                        selectableRows.length === 0 || isBusy || updateCompleted
+                        selectableRows.length === 0 || formLocked
                           ? 'cursor-not-allowed opacity-50'
                           : 'cursor-pointer',
                       )}
@@ -336,6 +427,9 @@ export const UpdateImageDialog: React.FC = () => {
                   rows.map((row) => {
                     const isDisabled = disabledUuids.has(row.uuid)
                     const status = serviceStatus[row.uuid]
+                    const tagLanded =
+                      (status === 'success' || status === 'degraded') &&
+                      selectedVersion
                     return (
                       <tr
                         key={row.uuid}
@@ -346,10 +440,10 @@ export const UpdateImageDialog: React.FC = () => {
                             type="checkbox"
                             checked={selectedUuids.has(row.uuid)}
                             onChange={() => toggleRow(row.uuid)}
-                            disabled={isDisabled || isBusy || updateCompleted}
+                            disabled={isDisabled || formLocked}
                             className={cn(
                               'h-4 w-4 rounded border-border accent-primary',
-                              isDisabled || isBusy || updateCompleted
+                              isDisabled || formLocked
                                 ? 'cursor-not-allowed opacity-50'
                                 : 'cursor-pointer',
                             )}
@@ -373,25 +467,48 @@ export const UpdateImageDialog: React.FC = () => {
                                 className="h-3 w-3"
                               />
                             )}
-                            {status === 'failed' && (
+                            {status === 'degraded' && (
+                              <StatusDot
+                                variant="warning"
+                                className="h-3 w-3"
+                              />
+                            )}
+                            {(status === 'failed' ||
+                              status === 'unconfirmed') && (
                               <StatusDot variant="failed" className="h-3 w-3" />
                             )}
                             {row.serverName}
                           </span>
                         </td>
                         <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                          {status === 'success' && selectedVersion ? (
+                          {tagLanded ? (
                             <span className="inline-flex items-center gap-1">
                               {row.version}
                               <span className="text-muted-foreground/60">
                                 →
                               </span>
-                              <span className="text-green-600">
+                              <span
+                                className={
+                                  status === 'success'
+                                    ? 'text-green-600'
+                                    : 'text-yellow-700'
+                                }
+                              >
                                 {selectedVersion}
                               </span>
                             </span>
                           ) : (
                             row.version
+                          )}
+                          {status === 'degraded' && (
+                            <span className="ml-1.5 font-sans text-[11px] text-muted-foreground/70">
+                              (degradato)
+                            </span>
+                          )}
+                          {status === 'unconfirmed' && (
+                            <span className="ml-1.5 font-sans text-[11px] text-muted-foreground/70">
+                              (esito non confermato)
+                            </span>
                           )}
                           {isDisabled && (
                             <span className="ml-1.5 font-sans text-[11px] text-muted-foreground/70">
@@ -409,25 +526,25 @@ export const UpdateImageDialog: React.FC = () => {
         </div>
 
         <DialogFooter>
-          {updateCompleted ? (
-            <FilledButton type="button" onClick={close}>
+          {isSettled ? (
+            <FilledButton type="button" onClick={requestClose}>
               Chiudi
             </FilledButton>
           ) : (
             <>
-              <TextButton type="button" onClick={close} disabled={isBusy}>
+              <TextButton type="button" onClick={requestClose}>
                 Annulla
               </TextButton>
               <FilledButton
                 type="button"
                 onClick={handleUpdate}
                 disabled={
-                  !selectedVersion || selectedUuids.size === 0 || isBusy
+                  !selectedVersion || selectedUuids.size === 0 || isRunning
                 }
                 className="flex items-center gap-2"
               >
-                {isBusy && <Spinner className="h-3.5 w-3.5" />}
-                Aggiorna
+                {isRunning && <Spinner className="h-3.5 w-3.5" />}
+                {isRunning ? 'In corso…' : 'Aggiorna'}
               </FilledButton>
             </>
           )}
