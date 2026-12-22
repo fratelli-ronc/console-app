@@ -32,22 +32,21 @@ export const RunSpinner: React.FC<{
   )
 }
 
+const STATUS_DOT_COLORS = {
+  success: { ring: 'border-green-500/25', fill: 'bg-green-500' },
+  failed: { ring: 'border-destructive/25', fill: 'bg-destructive' },
+  warning: { ring: 'border-secondary/25', fill: 'bg-secondary' },
+} as const
+
 export const StatusDot: React.FC<{
   className?: string
-  variant: 'success' | 'failed'
-}> = ({ className, variant }) => (
-  <span className={cn('relative inline-flex shrink-0', className)}>
-    <span
-      className={cn(
-        'absolute inset-0 rounded-full border-2',
-        variant === 'success' ? 'border-green-500/25' : 'border-destructive/25',
-      )}
-    />
-    <span
-      className={cn(
-        'absolute inset-0.75 rounded-full',
-        variant === 'success' ? 'bg-green-500' : 'bg-destructive',
-      )}
-    />
-  </span>
-)
+  variant: keyof typeof STATUS_DOT_COLORS
+}> = ({ className, variant }) => {
+  const { ring, fill } = STATUS_DOT_COLORS[variant]
+  return (
+    <span className={cn('relative inline-flex shrink-0', className)}>
+      <span className={cn('absolute inset-0 rounded-full border-2', ring)} />
+      <span className={cn('absolute inset-0.75 rounded-full', fill)} />
+    </span>
+  )
+}
