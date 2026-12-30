@@ -29,6 +29,7 @@ const toFormValues = (station?: Station) => ({
   city: station?.city ?? '',
   tel: station?.tel ?? '',
   smsServer: station?.smsServer ?? '',
+  vpnTunnel: station?.vpnTunnel ?? '',
   maintenanceMode: station?.maintenanceMode ?? '',
   ordPrint: station?.ordPrint != null ? String(station.ordPrint) : '',
   enabled: station?.enabled ?? true,
@@ -46,6 +47,7 @@ const toFields = (values: FormValues) => ({
   city: values.city,
   tel: values.tel,
   smsServer: values.smsServer,
+  vpnTunnel: values.vpnTunnel,
   maintenanceMode: values.maintenanceMode,
   ordPrint: values.ordPrint === '' ? undefined : Number(values.ordPrint),
   tagIds: values.tagIds,
@@ -58,6 +60,7 @@ const FIELD_LABELS: Record<keyof ReturnType<typeof toFields>, string> = {
   city: 'Città',
   tel: 'Telefono',
   smsServer: 'Server SMS',
+  vpnTunnel: 'Tunnel VPN',
   maintenanceMode: 'Modalità manutenzione',
   ordPrint: 'Ordine di stampa',
   tagIds: 'Tag',
@@ -82,6 +85,7 @@ export const StationFormPage: React.FC<StationFormPageProps> = ({
   const [city, setCity] = useState(initial.city)
   const [tel, setTel] = useState(initial.tel)
   const [smsServer, setSmsServer] = useState(initial.smsServer)
+  const [vpnTunnel, setVpnTunnel] = useState(initial.vpnTunnel)
   const [maintenanceMode, setMaintenanceMode] = useState(
     initial.maintenanceMode,
   )
@@ -115,6 +119,7 @@ export const StationFormPage: React.FC<StationFormPageProps> = ({
       city,
       tel,
       smsServer,
+      vpnTunnel,
       maintenanceMode,
       ordPrint,
       enabled,
@@ -208,6 +213,15 @@ export const StationFormPage: React.FC<StationFormPageProps> = ({
           value={smsServer}
           placeholder="sms.example.com"
           onChange={setSmsServer}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <TextInput
+          label="Tunnel VPN"
+          value={vpnTunnel}
+          placeholder="Nome inviato dall'apparato di rete"
+          onChange={setVpnTunnel}
         />
       </div>
 

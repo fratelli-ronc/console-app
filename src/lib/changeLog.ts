@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<ChangeEntityType, Record<string, string>> = {
     maintenanceMode: 'Modalità manutenzione',
     ordPrint: 'Ordine di stampa',
     smsServer: 'Server SMS',
+    vpnTunnel: 'Tunnel VPN',
     'photo.contentType': 'Formato foto',
     'photo.sha256': 'Foto',
     tags: 'Tag',

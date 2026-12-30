@@ -52,6 +52,7 @@ export interface Station {
   maintenanceMode: string | null
   ordPrint: number | null
   smsServer: string | null
+  vpnTunnel: string | null
   photo: StationPhotoRef | null
   tags: StationTag[]
   // Sent back on an update, which is refused (409) if someone saved the
@@ -71,6 +72,7 @@ export interface CreateStationRequest {
   maintenanceMode?: string
   ordPrint?: number
   smsServer?: string
+  vpnTunnel?: string
   tagIds?: number[]
 }
 
@@ -86,6 +88,7 @@ export interface UpdateStationRequest {
   maintenanceMode?: string
   ordPrint?: number
   smsServer?: string
+  vpnTunnel?: string
   tagIds?: number[]
 }
 
